@@ -1,45 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
-
-type DraftRequest = {
-  firstName?: string;
-  company?: string;
-  signal?: string;
-  outcome?: string;
-  offer?: string;
-};
-
-function fallbackDraft(input: DraftRequest) {
-  const firstName = input.firstName || "there";
-  const company = input.company || "your company";
-  const signal = input.signal || "an opportunity to simplify the customer experience";
-  const outcome = input.outcome || "turn more interest into qualified conversations";
-  const offer = input.offer || "a short opportunity map";
-  return {
-    subject: `A small idea for ${company}`,
-    body: `Hi ${firstName},\n\nI came across ${company} and noticed ${signal}.\n\nWe help teams design and build focused digital systems that ${outcome}. I have a specific idea for ${company} and can put together ${offer}—no generic pitch deck.\n\nWorth sending it over?\n\nBest,\nKavya`,
-    source: "local-template",
-  };
-}
+import { z } from "zod";
+import { requireApiSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { apiError } from "@/lib/http";
+import { generateEmailDraft, generateEmailVariants } from "@/lib/services/ai";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getEnv } from "@/lib/env";
 
 export async function POST(request: NextRequest) {
-  const input = (await request.json()) as DraftRequest;
-  if (!process.env.OPENAI_API_KEY) return NextResponse.json(fallbackDraft(input));
-
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-      input: `Write one concise, honest B2B cold email. No hype, fabricated claims, or fake familiarity. Use this data: ${JSON.stringify(input)}. Return JSON with subject and body.`,
-      text: { format: { type: "json_schema", name: "email", schema: { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"], additionalProperties: false } } },
-    }),
-  });
-
-  if (!response.ok) return NextResponse.json(fallbackDraft(input));
-  const data = await response.json();
   try {
-    return NextResponse.json({ ...JSON.parse(data.output_text), source: "openai" });
-  } catch {
-    return NextResponse.json(fallbackDraft(input));
-  }
+    const auth = await requireApiSession(request);
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const env = getEnv();
+    if (!(await checkRateLimit(`ai-draft:${auth.session.userId}`, env.API_RATE_LIMIT_MAX, env.API_RATE_LIMIT_WINDOW_SECONDS)).allowed) return NextResponse.json({ error: "AI drafting rate limit exceeded" }, { status: 429 });
+    const input = z.object({ leadId: z.string(), campaignId: z.string(), variants: z.number().int().min(1).max(3).optional() }).parse(await request.json());
+    const [lead, campaign] = await Promise.all([db.lead.findFirstOrThrow({ where: { id: input.leadId, workspaceId: auth.workspaceId } }), db.campaign.findFirstOrThrow({ where: { id: input.campaignId, workspaceId: auth.workspaceId } })]);
+    if (input.variants && input.variants > 1) return NextResponse.json({ variants: await generateEmailVariants({ leadId: lead.id, campaignId: campaign.id, count: input.variants }) });
+    return NextResponse.json(await generateEmailDraft({ leadId: lead.id, campaignId: campaign.id }));
+  } catch (error) { return apiError(error); }
 }
