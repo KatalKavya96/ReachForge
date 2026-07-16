@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CampaignStatus {
+  DRAFT
+  REVIEW
+  LIVE
+  PAUSED
+  COMPLETED
+}
+
+enum LeadStatus {
+  IMPORTED
+  RESEARCHING
+  READY
+  ENROLLED
+  CONTACTED
+  REPLIED
+  QUALIFIED
+  NOT_INTERESTED
+  SUPPRESSED
+}
+
+enum SenderStatus {
+  CONNECTING
+  WARMING
+  HEALTHY
+  PAUSED
+  DISCONNECTED
+}
+
+model Workspace {
+  id           String       @id @default(cuid())
+  name         String
+  campaigns    Campaign[]
+  leads        Lead[]
+  senders      Sender[]
+  suppressions Suppression[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Campaign {
+  id          String         @id @default(cuid())
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  region      String
+  segment     String
+  service     String
+  offer       String
+  status      CampaignStatus @default(DRAFT)
+  dailyLimit  Int            @default(50)
+  sequence    SequenceStep[]
+  enrollments Enrollment[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([workspaceId, status])
+}
+
+model Lead {
+  id           String       @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  firstName    String?
+  lastName     String?
+  company      String
+  title        String?
+  email        String
+  country      String?
+  website      String?
+  source       String?
+  sourceUrl    String?
+  fitScore     Int?
+  signal       String?
+  bestService  String?
+  status       LeadStatus   @default(IMPORTED)
+  verifiedAt   DateTime?
+  enrollments  Enrollment[]
+  messages     Message[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, status])
+}
+
+model SequenceStep {
+  id          String   @id @default(cuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position    Int
+  delayDays   Int
+  subject     String
+  body        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([campaignId, position])
+}
+
+model Enrollment {
+  id          String   @id @default(cuid())
+  campaignId  String
+  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  nextStep    Int      @default(1)
+  nextSendAt  DateTime?
+  stoppedAt   DateTime?
+  stopReason  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([campaignId, leadId])
+  @@index([nextSendAt, stoppedAt])
+}
+
+model Sender {
+  id               String       @id @default(cuid())
+  workspaceId      String
+  workspace        Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email            String
+  displayName      String
+  status           SenderStatus @default(CONNECTING)
+  dailyLimit       Int          @default(20)
+  sentToday        Int          @default(0)
+  healthScore      Int          @default(100)
+  encryptedRefresh String?
+  lastSyncAt       DateTime?
+  messages         Message[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([workspaceId, email])
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  senderId    String
+  sender      Sender   @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  direction   String
+  subject     String
+  body        String
+  providerId  String?
+  status      String
+  sentAt      DateTime?
+  receivedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([leadId, createdAt])
+  @@index([senderId, status])
+}
+
+model Suppression {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  reason      String
+  source      String
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, email])
+}
