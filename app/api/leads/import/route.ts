@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { requireApiSession } from "@/lib/auth";
+import { apiError } from "@/lib/http";
+import { createImportBatch, csvMappingSchema } from "@/lib/services/csv-import";
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const inputSchema = z.object({ filename: z.string().min(1).max(255), content: z.string().min(1).max(10_000_000), mapping: csvMappingSchema.partial().optional() });
 
 export async function POST(request: NextRequest) {
-  const body = await request.json();
-  const rows: Array<Record<string, unknown>> = Array.isArray(body?.leads) ? body.leads : [];
-  const accepted = rows.filter((lead) => emailPattern.test(String(lead.email || "")));
-  const rejected = rows.length - accepted.length;
-  return NextResponse.json({ accepted: accepted.length, rejected, leads: accepted, mode: "validation-preview" });
+  try {
+    const auth = await requireApiSession(request);
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const input = inputSchema.parse(await request.json());
+    const batch = await createImportBatch(auth.workspaceId, input.filename, input.content, input.mapping);
+    return NextResponse.json(batch, { status: 201 });
+  } catch (error) { return apiError(error); }
 }

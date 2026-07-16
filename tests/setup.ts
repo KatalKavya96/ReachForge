@@ -1,0 +1,10 @@
+Object.assign(process.env, { NODE_ENV: "test" });
+process.env.DEMO_MODE = "true";
+process.env.FAKE_GMAIL = "true";
+process.env.DATABASE_URL ||= "postgresql://reachforge:reachforge@localhost:5432/reachforge";
+process.env.REDIS_URL ||= "redis://localhost:6379";
+process.env.ENCRYPTION_KEY ||= "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
+process.env.SESSION_SECRET ||= "test-session-secret-that-is-longer-than-thirty-two-characters";
+process.env.UNSUBSCRIBE_SIGNING_SECRET ||= "test-unsubscribe-secret-longer-than-thirty-two-characters";
+process.env.ADMIN_EMAIL ||= "admin@reachforge.local";
+process.env.ADMIN_PASSWORD ||= "local-development-password";
