@@ -8,13 +8,57 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: reachforge
+          POSTGRES_USER: reachforge
+          POSTGRES_PASSWORD: reachforge
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reachforge -d reachforge"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      APP_URL: http://127.0.0.1:3000
+      DATABASE_URL: postgresql://reachforge:reachforge@localhost:5432/reachforge
+      REDIS_URL: redis://localhost:6379
+      DEMO_MODE: "true"
+      FAKE_GMAIL: "true"
+      ENABLE_LIVE_SEND: "false"
+      ADMIN_EMAIL: admin@reachforge.local
+      ADMIN_PASSWORD: local-development-password
+      ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      SESSION_SECRET: ci-session-secret-that-is-longer-than-thirty-two-characters
+      UNSUBSCRIBE_SIGNING_SECRET: ci-unsubscribe-secret-longer-than-thirty-two-characters
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npm run db:generate
+      - run: npm run db:validate
+      - run: npm run db:migrate
+      - run: npm run db:seed
       - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
       - run: npm run build
+      - run: npm run test:e2e
+      - run: npm run dry-run
+      - run: docker build -t reachforge-web:ci .
+      - run: docker build -f Dockerfile.worker -t reachforge-worker:ci .

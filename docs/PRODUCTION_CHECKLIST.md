@@ -1,58 +1,62 @@
 # Production activation checklist
 
-ReachForge ships with live sending locked. Complete every item below before activating real campaigns.
+ReachForge ships with `ENABLE_LIVE_SEND=false`. The browser cannot override this lock. Real delivery requires both the environment flag and every required persisted activation item to pass.
 
-## Infrastructure
+## Before deployment
 
-- Provision PostgreSQL and set `DATABASE_URL`.
-- Provision Redis and a persistent background worker.
-- Store Google refresh tokens encrypted at rest.
-- Configure authentication for the administration dashboard.
-- Add structured logs, error monitoring, and queue alerts.
-- Back up leads, suppressions, campaigns, and messages.
+- Deploy persistent web, worker, PostgreSQL, and Redis services.
+- Set `NODE_ENV=production`, `DEMO_MODE=false`, and `FAKE_GMAIL=false`.
+- Replace administrator defaults and configure independent encryption/session/unsubscribe secrets.
+- Apply committed migrations and take a tested database backup.
+- Configure log collection, external error reporting, worker/process alerts, queue alerts, and readiness alerts.
 
-## Google Workspace
+## Provider and domain verification
 
-- Connect every mailbox through OAuth; never store mailbox passwords.
-- Confirm SPF, DKIM, and DMARC for each sending domain.
-- Confirm From-domain alignment and TLS delivery.
-- Register domains with Google Postmaster Tools where eligible.
-- Start with conservative capacity and increase only when reputation signals remain healthy.
+- Configure licensed Apollo access if provider search is used.
+- Configure ZeroBounce and confirm failures are surfaced and pause sending.
+- Configure the OpenAI server key and pin a tested Responses API model.
+- Create Google OAuth credentials and connect each mailbox through ReachForge.
+- Confirm the returned Gmail profile matches the intended sender.
+- Confirm SPF, DKIM, DMARC, alignment, TLS, and any appropriate Postmaster monitoring.
 
-## Lead controls
+## Functional validation
 
-- Record the business source and source URL for every lead.
-- Use corporate business contacts relevant to the service being offered.
-- Verify every address before enrollment.
-- Deduplicate leads across the entire workspace.
-- Check the suppression list immediately before every scheduled send.
-- Maintain region-specific eligibility rules for international outreach.
+Keep `ENABLE_LIVE_SEND=false` while completing these checks:
 
-## Message controls
+1. Import a small internal test list and confirm workspace deduplication/source tracking.
+2. Verify and research the test leads; inspect stored evidence and AI references.
+3. Generate variants, apply one, edit it, approve it, and lock it.
+4. Confirm visible and one-click unsubscribe headers/links.
+5. Confirm an unsubscribe creates permanent suppression and prevents import/enrollment/send.
+6. Confirm a reply is associated with the correct sender, lead, campaign, and thread and cancels all future steps.
+7. Confirm sender health calculation and each automatic pause path.
+8. Inspect retries, failed jobs, and audit events at `/admin/queues`.
+9. Run `npm run dry-run`; it must report `ok: true` and `mode: forced-fake-gmail`.
+10. Add only controlled internal addresses to `INTERNAL_TEST_RECIPIENTS` and use the internal test-send API/UI process for a real mailbox test.
 
-- Use accurate sender identity and non-deceptive subjects.
-- Do not fabricate research, relationships, results, or urgency.
-- Include an appropriate opt-out in every outreach sequence.
-- Stop all future steps immediately when a person replies or opts out.
-- Keep a human approval gate until campaign quality is proven.
+## Persisted activation keys
 
-## Automatic pauses
+An administrator records evidence for these keys through the protected activation API. All must be `passed=true`:
 
-Pause a sender and its active enrollments when:
+- `sender_authenticated`
+- `domain_authentication_verified`
+- `verification_operational`
+- `unsubscribe_verified`
+- `suppression_verified`
+- `reply_sync_verified`
+- `queue_monitoring_verified`
+- `dry_run_completed`
 
-- Authentication fails.
-- Bounce rate crosses the configured threshold.
-- Complaint or reputation signals deteriorate.
-- Reply synchronization is delayed.
-- Suppression processing is unavailable.
-- Provider errors make delivery state uncertain.
+Store a meaningful `detail` describing what was checked; changes are audited.
 
-## Activation
+## Enabling live delivery
 
-Only after the checklist passes:
+1. Pause all campaigns.
+2. Confirm all persisted keys pass and `/api/ready` is healthy.
+3. Set `ENABLE_LIVE_SEND=true` on both web and worker deployments.
+4. Redeploy/restart both processes and confirm environment validation succeeds.
+5. Launch one approved campaign with a conservative sender and campaign daily limit.
+6. Review every first-touch message, reply association, unsubscribe, bounce, and queue outcome.
+7. Increase limits gradually only when real sender reputation and response signals remain healthy.
 
-1. Run a dry-run campaign against internal test inboxes.
-2. Verify threading, replies, unsubscribe, suppression, and automatic stopping.
-3. Enable one low-volume production campaign.
-4. Review every first-touch message.
-5. Increase volume based on delivery and positive-reply quality.
+To emergency-stop real delivery, set `ENABLE_LIVE_SEND=false`, restart web and worker, and pause campaigns/senders. Do not rely on a UI toggle alone.
