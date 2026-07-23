@@ -68,9 +68,9 @@ export async function getPageSession() {
   return findSession(store.get(getEnv().SESSION_COOKIE_NAME)?.value);
 }
 
-export async function requirePageSession() {
+export async function requirePageSession(returnTo = "/app") {
   const session = await getPageSession();
-  if (!session) redirect("/login");
+  if (!session) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
   return session;
 }
 

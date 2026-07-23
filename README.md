@@ -22,7 +22,7 @@ In a second terminal:
 npm run worker
 ```
 
-Open `http://localhost:3000` and sign in with the `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. The default configuration uses `DEMO_MODE=true` and faithful fake adapters; it does not contact paid providers or Gmail.
+Open `http://localhost:3000` to view the public ReachForge product site. Choose **Get started** or **Sign in** to authenticate, then continue into the protected workspace at `/app` with the `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. The default configuration uses `DEMO_MODE=true` and faithful fake adapters; it does not contact paid providers or Gmail.
 
 Generate development or production secrets independently:
 

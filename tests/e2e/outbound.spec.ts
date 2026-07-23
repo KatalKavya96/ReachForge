@@ -82,7 +82,7 @@ test("administrator completes a controlled dry-run campaign and unsubscribe flow
   await expect.poll(async () => (await db.campaignEnrollment.findUnique({ where: { id: enrollment.id } }))?.status).toBe("STOPPED");
   expect(await db.scheduledMessage.count({ where: { enrollmentId: enrollment.id, status: "PENDING" } })).toBe(0);
 
-  await page.goto("/");
+  await page.goto("/app");
   await page.getByRole("button", { name: /Unified inbox/ }).click();
   await expect(page.getByText(`E2E Company ${suffix}`, { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: /Analytics/ }).click();

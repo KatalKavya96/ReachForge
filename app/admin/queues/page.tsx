@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function QueueAdminPage() {
   const session = await requirePageSession();
-  if (session.user.role !== "ADMIN") redirect("/");
+  if (session.user.role !== "ADMIN") redirect("/app");
   const membership = session.user.memberships[0];
   const [queues, auditItems] = await Promise.all([
     Promise.all((Object.keys(queueNames) as QueueKey[]).map(async (key) => ({
@@ -27,7 +27,7 @@ export default async function QueueAdminPage() {
   return <main className="admin-page">
     <div className="admin-heading">
       <div><span className="eyebrow">Protected operations</span><h1>Queues & audit log</h1><p>Live BullMQ depth and the latest workspace security events.</p></div>
-      <Link className="secondary-button" href="/">Back to dashboard</Link>
+      <Link className="secondary-button" href="/app">Back to dashboard</Link>
     </div>
     <section className="queue-grid">
       {queues.map((queue) => <article className="panel queue-card" key={queue.key}>
